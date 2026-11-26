@@ -26,6 +26,7 @@ from report import generate_report as build_report, NoDataError
 from web_api import WebContext
 from web_launcher import WebController
 from qr_dialog import WebDialog
+from screen_utils import enable_dpi_awareness, place_window, primary_monitor
 
 OUTPUT_DIR = app_dir() / "output"
 POLL_INTERVAL = 0.3  # seconds
@@ -58,7 +59,9 @@ class PeakViewApp:
 
         root.title("Peak View")
         root.attributes("-topmost", True)
-        root.geometry("540x360+1000+50")
+        # Top-right of the primary monitor, whatever its resolution.
+        pl, pt, pw, _ = primary_monitor()
+        place_window(root, pl + pw - 540 - 20, pt + 50, 540, 360)
         root.resizable(False, False)
 
         self._build_ui()
@@ -463,6 +466,7 @@ class PeakViewApp:
 
 
 def main():
+    enable_dpi_awareness()  # must precede the first Tk window
     regions = load_calibration()
     if regions is None:
         print("Calibration belum ada. Menjalankan kalibrasi...")

@@ -2,6 +2,8 @@
 import tkinter as tk
 from tkinter import messagebox
 
+from screen_utils import place_beside
+
 
 def run_segment_editor(parent, current_segments: list[str]) -> tuple[list[str], dict[str, str]] | None:
     """Open the segment editor. Returns (new_segments, rename_map) on Save, None on Cancel.
@@ -13,7 +15,7 @@ def run_segment_editor(parent, current_segments: list[str]) -> tuple[list[str], 
     dlg.attributes("-topmost", True)
     dlg.transient(parent)
     dlg.grab_set()
-    dlg.geometry("440x520+1000+80")
+    place_beside(dlg, parent, 440, 520)
     dlg.resizable(False, True)
 
     tk.Label(

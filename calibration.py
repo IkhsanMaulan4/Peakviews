@@ -2,18 +2,38 @@
 import json
 import tkinter as tk
 from pathlib import Path
-import mss
 from segments import SOURCES
 from paths import app_dir
+from screen_utils import enable_dpi_awareness, virtual_screen
 
 CALIBRATION_FILE = app_dir() / "calibration.json"
 
 OVERLAY_ALPHA = 0.35  # 0=fully transparent, 1=opaque. Lower = see streams more clearly.
 
-# Locked to laptop's native resolution so calibration always covers the full screen
-# regardless of OS DPI scaling or detected monitor metrics.
-TARGET_SCREEN_W = 1920
-TARGET_SCREEN_H = 1080
+
+def _open_overlay(root):
+    """Stretch a borderless transparent overlay over the whole virtual desktop
+    (every monitor, any resolution) and return
+    (left, top, width, height, scale_x, scale_y).
+
+    left/top are the virtual-desktop origin (negative when a monitor sits left
+    of / above the primary) so canvas coords + origin == mss capture coords.
+    scale_* map Tk pixels to physical pixels; they are 1.0 when the process is
+    DPI-aware and only differ if Windows still virtualises coordinates.
+    """
+    left, top, width, height = virtual_screen()
+    root.geometry(f"{width}x{height}{left:+d}{top:+d}")
+    root.overrideredirect(True)
+    root.attributes("-topmost", True)
+    root.attributes("-alpha", OVERLAY_ALPHA)
+    root.configure(bg="gray10")
+    root.lift()
+    root.update()  # map the window so winfo_width/height are real, not 1
+    tk_w = root.winfo_width()
+    tk_h = root.winfo_height()
+    if tk_w <= 1 or tk_h <= 1:
+        tk_w, tk_h = width, height
+    return left, top, tk_w, tk_h, width / tk_w, height / tk_h
 
 
 def load_calibration():
@@ -38,36 +58,15 @@ def run_calibration(on_done=None, parent=None):
 
     If `parent` is given, opens as a modal Toplevel. Otherwise creates a standalone Tk root.
     """
-    # Locked to 1920x1080 (laptop native). monitor_left/top still come from mss
-    # so coords stay correct on multi-monitor setups.
-    with mss.mss() as sct:
-        monitor = sct.monitors[1]
-        monitor_left = monitor["left"]
-        monitor_top = monitor["top"]
-    screen_w = TARGET_SCREEN_W
-    screen_h = TARGET_SCREEN_H
-
     standalone = parent is None
     if standalone:
+        enable_dpi_awareness()
         root = tk.Tk()
     else:
         root = tk.Toplevel(parent)
     root.title("Calibration")
 
-    # Fullscreen transparent overlay — force 1920x1080 to match laptop native res
-    screen_tk_w = TARGET_SCREEN_W
-    screen_tk_h = TARGET_SCREEN_H
-    root.geometry(f"{screen_tk_w}x{screen_tk_h}+0+0")
-    root.overrideredirect(True)
-    root.attributes("-topmost", True)
-    root.attributes("-alpha", OVERLAY_ALPHA)
-    root.configure(bg="gray10")
-    root.lift()
-    root.update_idletasks()
-
-    # Tk coords -> mss screen coords scaling (for high-DPI safety)
-    scale_x = screen_w / screen_tk_w
-    scale_y = screen_h / screen_tk_h
+    monitor_left, monitor_top, screen_tk_w, screen_tk_h, scale_x, scale_y = _open_overlay(root)
 
     canvas = tk.Canvas(
         root,
@@ -247,32 +246,15 @@ def run_edit_calibration(regions: dict, on_done=None, parent=None):
     if not regions:
         return None
 
-    with mss.mss() as sct:
-        monitor = sct.monitors[1]
-        monitor_left = monitor["left"]
-        monitor_top = monitor["top"]
-    screen_w = TARGET_SCREEN_W
-    screen_h = TARGET_SCREEN_H
-
     standalone = parent is None
     if standalone:
+        enable_dpi_awareness()
         root = tk.Tk()
     else:
         root = tk.Toplevel(parent)
     root.title("Edit Calibration")
 
-    screen_tk_w = TARGET_SCREEN_W
-    screen_tk_h = TARGET_SCREEN_H
-    root.geometry(f"{screen_tk_w}x{screen_tk_h}+0+0")
-    root.overrideredirect(True)
-    root.attributes("-topmost", True)
-    root.attributes("-alpha", OVERLAY_ALPHA)
-    root.configure(bg="gray10")
-    root.lift()
-    root.update_idletasks()
-
-    scale_x = screen_w / screen_tk_w
-    scale_y = screen_h / screen_tk_h
+    monitor_left, monitor_top, screen_tk_w, screen_tk_h, scale_x, scale_y = _open_overlay(root)
 
     canvas = tk.Canvas(
         root, width=screen_tk_w, height=screen_tk_h,
