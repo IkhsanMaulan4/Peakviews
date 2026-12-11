@@ -28,6 +28,17 @@ QUICK START
    phone. When Windows Firewall asks, allow "Private" networks only.
    Click "Stop server" in the dialog when you are done.
 
+7. TikTok LIVE without OCR: click "TikTok", type the username or the
+   live URL (https://www.tiktok.com/@user/live) next to a source and
+   press Start. That source now takes TikTok's own viewer count
+   (marked "*" in the main window) and needs no calibration box. You
+   can Start before a scheduled live begins: it shows Offline and
+   connects by itself once the live starts. Each session is logged
+   every 5 seconds (WIB time) to output/tiktok_<user>_*.csv; "CSV"
+   saves a copy. The same controls are in the web dashboard's TikTok
+   tab. Needs internet. Uses an unofficial library: if TikTok changes
+   something it may stop working until PeakView is updated.
+
 TROUBLESHOOTING
 ---------------
 - "Windows protected your PC" (SmartScreen): click "More info" →

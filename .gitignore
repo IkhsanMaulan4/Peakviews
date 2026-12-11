@@ -13,6 +13,7 @@ output/
 calibration.json
 sources.json
 segments.json
+tiktok_links.json
 verify_report.py
 sample_report.xlsx
 sample_timeline.csv

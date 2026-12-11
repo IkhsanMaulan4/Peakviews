@@ -17,6 +17,8 @@ class WebContext:
     sources: list                        # active source labels
     is_running: Callable[[], bool] = field(default=lambda: True)
     report_builder: Optional[Callable] = None   # () -> Path, may raise NoDataError
+    tiktok: object = None                # TikTokHub, or None when unavailable
+    all_sources: list = field(default_factory=list)  # every source label, linked or not
 
 
 def group_of(name: str) -> str:
@@ -78,3 +80,56 @@ def apply_segment(ctx: WebContext, body) -> tuple:
     if action == "prev":
         return True, ctx.session.prev()
     return False, False
+
+
+# --- TikTok LIVE ------------------------------------------------------------
+
+def build_tiktok(ctx: WebContext) -> dict:
+    hub = ctx.tiktok
+    if hub is None:
+        return {"enabled": False, "sources": []}
+    links = hub.links()
+    monitors = hub.snapshot()
+    return {
+        "enabled": True,
+        "sources": [
+            {"source": src, "username": links.get(src), "monitor": monitors.get(src)}
+            for src in list(ctx.all_sources)
+        ],
+    }
+
+
+def build_tiktok_history(ctx: WebContext, source: str, since: int):
+    """Samples for one monitored source, or None when it has no monitor."""
+    monitor = ctx.tiktok.monitor(source) if ctx.tiktok is not None else None
+    if monitor is None:
+        return None
+    points, nxt = monitor.history(since)
+    return {"source": source, "points": points, "next": nxt}
+
+
+def tiktok_export_path(ctx: WebContext, source: str):
+    if ctx.tiktok is None:
+        return None
+    path = ctx.tiktok.export_path(source)
+    return path if path is not None and path.is_file() else None
+
+
+def apply_tiktok(ctx: WebContext, body) -> Optional[str]:
+    """Start/stop monitoring a source. Returns None on success, else an error code."""
+    if ctx.tiktok is None or not isinstance(body, dict):
+        return "invalid_action"
+    action = body.get("action")
+    if action not in ("start", "stop"):
+        return "invalid_action"
+    source = body.get("source")
+    if not isinstance(source, str) or source not in ctx.all_sources:
+        return "invalid_source"
+    if action == "stop":
+        ctx.tiktok.stop(source)
+        return None
+    try:
+        ctx.tiktok.start(source, body.get("username"))
+    except ValueError:
+        return "invalid_username"
+    return None

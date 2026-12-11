@@ -62,7 +62,7 @@
   // ---------- tabs ----------
   function showTab(name) {
     activeTab = name;
-    ["control", "dashboard"].forEach(function (t) {
+    ["control", "dashboard", "tiktok"].forEach(function (t) {
       $("tab-" + t).hidden = t !== name;
     });
     document.querySelectorAll(".tab").forEach(function (b) {
@@ -73,6 +73,7 @@
       pollTimeline();
       pollSummary();
     }
+    if (name === "tiktok" && window.PeakTikTok) window.PeakTikTok.refresh();
   }
 
   function defaultTab() {
@@ -356,6 +357,9 @@
       Promise.resolve(fn()).catch(function () {}).then(function () { busy = false; });
     }, ms);
   }
+
+  // Shared with tiktok.js (loaded after this file).
+  window.PeakView = { api: api, getJson: getJson, el: el, fmt: fmt, every: every, nf: nf };
 
   function init() {
     document.querySelectorAll(".tab").forEach(function (b) {

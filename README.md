@@ -1,6 +1,6 @@
 # Peak View Detector
 
-Deteksi peak viewer dari 4 live stream (BOG-YT, BOG-TT, MPL ID-YT, MPL ID-TT) lewat OCR screenshot, dengan segmentasi manual via tombol Next/Prev.
+Deteksi peak viewer dari beberapa live stream lewat OCR screenshot (atau langsung dari TikTok LIVE), dengan segmentasi manual via tombol Next/Prev. Daftar source bisa diubah lewat tombol **Sources** (bawaan: BOG-YT, MPL-YT, MDL-YT, DG-YT, BYu-YT).
 
 ## Setup
 
@@ -20,13 +20,9 @@ python main.py
 
 ## Cara Pakai
 
-1. **Setup tampilan layar**: buka 4 tab live stream, tile/split jadi 2x2 grid agar angka viewer keempatnya kelihatan.
+1. **Setup tampilan layar**: buka tab live stream untuk tiap source, tile/split (misalnya 2x2) agar angka viewer semuanya kelihatan.
 2. **Jalankan `python main.py`** - kalau pertama kali, window fullscreen muncul untuk kalibrasi.
-3. **Kalibrasi**: drag kotak satu per satu di angka viewer:
-   - Kotak 1: BOG-YouTube
-   - Kotak 2: BOG-Tiktok
-   - Kotak 3: MPL ID-YouTube
-   - Kotak 4: MPL ID-Tiktok
+3. **Kalibrasi**: drag kotak satu per satu di angka viewer, sesuai urutan dan nama source yang tampil di judul window (urutan sama dengan daftar di tombol **Sources**).
 
    Tekan **S** untuk skip source (kalau cuma butuh 1-3 source aja), **R** untuk reset semua, **Enter** untuk simpan, **Esc** untuk batal.
 
@@ -83,9 +79,29 @@ Tombol **Go to web** menjalankan server kecil di dalam PeakView (tanpa internet,
 - Akses dilindungi **token acak per sesi** (ada di URL/QR). Request tanpa token ditolak. Token berganti setiap server dijalankan ulang.
 - HP dan laptop harus di WiFi yang sama. Saat Windows Firewall bertanya, pilih **Private**. Kalau WiFi memblokir antar-perangkat, pakai hotspot HP.
 - Koneksi memakai HTTP biasa (tanpa enkripsi): pakai di jaringan yang dipercaya, jangan bagikan URL/QR, dan tekan **Stop server** di dialog setelah selesai. Hilangkan centang "Akses dari HP" untuk membatasi ke laptop saja.
-- Web hanya bisa **ganti segmen dan membaca data**. Kalibrasi, edit source/segment, reset, dan start/stop tetap lewat GUI.
+- Web hanya bisa **ganti segmen, Start/Stop monitoring TikTok, dan membaca data**. Kalibrasi, edit source/segment, reset, dan start/stop capture tetap lewat GUI.
 
 Tes otomatis: `peakview-env\Scripts\python -m pip install -r requirements-dev.txt`, lalu `peakview-env\Scripts\python -m pytest`.
+
+## TikTok LIVE (tanpa OCR)
+
+Untuk live TikTok yang tidak bisa dibaca OCR (misalnya live official/terjadwal), source bisa mengambil jumlah penonton langsung dari TikTok lewat library [TikTokLive](https://github.com/isaackogan/TikTokLive) (tidak resmi).
+
+1. Tekan tombol **TikTok** di window utama (atau tab **TikTok** di web).
+2. Isi username (`pubgmobile.esports.id`, `@user`) atau URL (`https://www.tiktok.com/@user/live`) di samping source, lalu **Start**.
+3. Source itu langsung memakai angka TikTok (ditandai `*` di window utama), tidak butuh kotak kalibrasi, dan peak per segmen, TXT, Excel, serta timeline tetap jalan seperti biasa. **Stop** mengembalikan source ke OCR (kalau sudah dikalibrasi).
+
+Detail:
+
+- Status: Connecting, Live, Reconnecting, Offline, Error, Stopped, plus **Stale** kalau 15 detik tanpa update dari TikTok. Selama stale/offline, nilai source kosong (merah di window), tidak diisi angka lama atau simulasi.
+- Boleh Start sebelum live mulai: status Offline, dicek ulang tiap 30 detik, otomatis tersambung saat live mulai. Koneksi putus otomatis reconnect tanpa menghapus riwayat sesi.
+- Metrik per sesi: Current, Peak (angka tertinggi yang diterima), Average (rata-rata sampel 5 detik yang valid), Durasi, Last Updated (WIB). Peak/average hanya mencakup periode monitoring, bukan seluruh livestream.
+- Riwayat dicatat tiap 5 detik ke `output/tiktok_<user>_<tanggal>.csv` (`timestamp_wib, username, viewers, flag`). Tombol **CSV** / **Export CSV** menyimpan salinannya.
+- Username terakhir per source disimpan di `tiktok_links.json` (tidak auto-start saat app dibuka).
+- Butuh internet. Koneksi memakai sign server pihak ketiga (Euler Stream, kuota gratis); yang dikirim hanya username, tanpa akun/login.
+- Minimal 1 source tetap harus dikalibrasi saat pertama kali membuka app.
+
+Tes koneksi asli (opsional, akun harus sedang live): `$env:PEAKVIEW_LIVE_TEST = "pubgmobile.esports.id"` lalu `peakview-env\Scripts\python -m pytest tests/test_tiktok_integration.py -v`.
 
 ## Catatan
 
