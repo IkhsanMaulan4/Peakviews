@@ -1,4 +1,5 @@
 """Token-protected local HTTP server for the PeakView web UI (stdlib only)."""
+import contextlib
 import hmac
 import ipaddress
 import json
@@ -6,6 +7,7 @@ import re
 import secrets
 import socket
 import threading
+import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,6 +19,8 @@ from web_api import (
 )
 
 MAX_BODY = 1024
+DRAIN_LIMIT = 1024 * 1024  # most of a refused body that is read and thrown away
+DRAIN_SECONDS = 2.0        # and the longest we wait for it
 REQUEST_TIMEOUT = 10.0     # seconds a client may stall mid-request (slowloris)
 MAX_CONNECTIONS = 32       # concurrent handler threads before new sockets are shed
 COOKIE_MAX_AGE = 8 * 3600  # a stolen cookie stops working after a work day
@@ -195,12 +199,15 @@ def _make_handler(web: WebServer):
                 self._error(500, "server_error")
 
         def do_POST(self):
+            self._unread = _declared_length(self.headers)
             try:
                 if not self._host_ok():
                     return self._error(403, "forbidden")
                 self._route_post()
             except Exception:
                 self._error(500, "server_error")
+            finally:
+                self._discard_unread()
 
         def _route_get(self):
             parts = urlsplit(self.path)
@@ -254,7 +261,6 @@ def _make_handler(web: WebServer):
         def _read_json(self):
             ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
             if ctype != "application/json":
-                self._drain_small_body()
                 self._error(415, "unsupported_media_type")
                 return _REJECTED
             try:
@@ -269,20 +275,27 @@ def _make_handler(web: WebServer):
                 self.close_connection = True
                 self._error(413, "too_large")
                 return _REJECTED
+            self._unread = 0
             try:
                 return json.loads(self.rfile.read(length).decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 self._error(400, "bad_json")
                 return _REJECTED
 
-        def _drain_small_body(self):
-            """Read an already-sent small body so closing doesn't RST the client's response."""
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                return
-            if 0 < length <= MAX_BODY:
-                self.rfile.read(length)
+        def _discard_unread(self):
+            """Closing with request bytes unread makes Windows reset the connection, which can
+            destroy a refusal before the client reads it. Runs after the reply is sent.
+            Safe only while every connection closes (HTTP/1.0): with keep-alive, a partly
+            drained body would be parsed as the next request."""
+            left = min(self._unread, DRAIN_LIMIT)
+            deadline = time.monotonic() + DRAIN_SECONDS
+            with contextlib.suppress(OSError):  # client gone or too slow: nothing left to protect
+                while left > 0 and (remaining := deadline - time.monotonic()) > 0:
+                    self.connection.settimeout(remaining)
+                    chunk = self.rfile.read1(min(left, 65536))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
 
         def _send_static(self, path):
             if "\\" in path or "\x00" in path:
@@ -320,6 +333,13 @@ def _make_handler(web: WebServer):
 
 
 _REJECTED = object()
+
+
+def _declared_length(headers) -> int:
+    try:
+        return max(0, int(headers.get("Content-Length", "0")))
+    except ValueError:
+        return 0
 
 
 def _disposition(filename: str) -> str:

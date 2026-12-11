@@ -1,5 +1,7 @@
 import json
+import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -176,6 +178,41 @@ def test_set_segment_wrong_content_type_rejected(server):
 def test_set_segment_oversized_body_413(server):
     big = b'{"name":"' + b"a" * 10000 + b'"}'
     assert req(server, "/api/segment", "POST", big)[0] == 413
+
+
+def _post_headers(server, length, token):
+    return (
+        f"POST /api/segment HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Token: {token}\r\n"
+        f"Content-Type: application/json\r\nContent-Length: {length}\r\n\r\n"
+    ).encode()
+
+
+def _read_until_closed(sock):
+    received = b""
+    while chunk := sock.recv(4096):
+        received += chunk
+    return received
+
+
+@pytest.mark.parametrize(("token", "status"), [("auto", b"413"), ("wrong", b"403")])
+def test_rejected_post_reply_survives_a_late_body(server, token, status):
+    """The body may still be arriving when the server refuses: closing then must not reset the reply."""
+    token = server.token if token == "auto" else token
+    with socket.create_connection(("127.0.0.1", server.port), timeout=5) as sock:
+        sock.sendall(_post_headers(server, 200_000, token))
+        time.sleep(0.2)
+        sock.sendall(b"a" * 100_000)
+        time.sleep(0.2)
+        sock.sendall(b"a" * 100_000)
+        assert _read_until_closed(sock).split()[1] == status
+
+
+def test_rejected_post_does_not_wait_long_for_a_body_that_never_comes(server):
+    started = time.monotonic()
+    with socket.create_connection(("127.0.0.1", server.port), timeout=8) as sock:
+        sock.sendall(_post_headers(server, 10_000_000, server.token))
+        assert _read_until_closed(sock).split()[1] == b"413"
+    assert time.monotonic() - started < 5
 
 
 def test_get_on_segment_not_allowed(server):
