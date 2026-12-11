@@ -44,6 +44,9 @@ def _tidy_chart(chart, top_value, headroom, legend_position=None):
     sumbu nilai diberi ruang kosong di atas supaya label bar tertinggi tidak
     mentok ke judul."""
     chart.title.overlay = False
+    for axis in (chart.x_axis, chart.y_axis):
+        if axis.title is not None:
+            axis.title.overlay = False  # unset, Excel prints it over the tick labels
     if chart.legend is not None:
         chart.legend.overlay = False
         if legend_position:
