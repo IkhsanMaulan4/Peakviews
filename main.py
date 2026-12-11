@@ -64,13 +64,14 @@ class PeakViewApp:
 
         root.title("Peak View")
         root.attributes("-topmost", True)
-        # Top-right of the primary monitor, whatever its resolution.
-        pl, pt, pw, _ = primary_monitor()
-        place_window(root, pl + pw - 540 - 20, pt + 50, 540, 360)
         root.resizable(False, False)
-
+        self._window_size = (540, 360)  # minimum; grows when the widgets need more
         self._build_ui()
         self._render()
+        # Top-right of the primary monitor, whatever its resolution.
+        pl, pt, pw, _ = primary_monitor()
+        width, height = self._window_size
+        place_window(root, pl + pw - width - 20, pt + 50, width, height)
 
         self.thread = threading.Thread(target=self._capture_loop, daemon=True)
         self.thread.start()
@@ -143,6 +144,16 @@ class PeakViewApp:
             raw = peaks[s] or 0
             lines.append(f"  {s}: {raw:,}  ({self._fmt(raw)})")
         self.peak_label.config(text="\n".join(lines))
+        self._grow_window()
+
+    def _grow_window(self):
+        """Display scaling and extra sources need more room than the minimum. Never shrinks."""
+        self.root.update_idletasks()
+        width, height = self._window_size
+        size = (max(width, self.root.winfo_reqwidth()), max(height, self.root.winfo_reqheight()))
+        if size != self._window_size:
+            self._window_size = size
+            self.root.geometry(f"{size[0]}x{size[1]}")
 
     @staticmethod
     def _fmt(n):
