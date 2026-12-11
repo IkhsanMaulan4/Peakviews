@@ -35,6 +35,18 @@ def enable_dpi_awareness() -> None:
         pass
 
 
+def exclude_from_capture(win) -> bool:
+    """Keep a Tk window out of screen captures: `mss` then sees what is behind it.
+
+    Returns False where Windows cannot do it (older than 10 version 2004).
+    """
+    if sys.platform != "win32":
+        return False
+    win.update_idletasks()  # the top-level wrapper window must exist
+    user32 = ctypes.windll.user32
+    return bool(user32.SetWindowDisplayAffinity(user32.GetParent(win.winfo_id()), 0x11))  # WDA_EXCLUDEFROMCAPTURE
+
+
 def virtual_screen() -> tuple[int, int, int, int]:
     """(left, top, width, height) of the bounding box of ALL monitors."""
     with mss.mss() as sct:

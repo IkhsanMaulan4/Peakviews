@@ -3,6 +3,8 @@ import tkinter as tk
 from collections import Counter
 from PIL import Image, ImageTk
 
+from screen_utils import exclude_from_capture
+
 _DISPLAY_WIDTH = 200  # px wide for binarized variant display
 
 
@@ -53,6 +55,7 @@ class OcrDebugWindow(tk.Toplevel):
             self._photo_refs[src] = []
 
         self.protocol("WM_DELETE_WINDOW", self._handle_close)
+        exclude_from_capture(self)  # it floats on top and may cover a calibrated counter
 
     def _handle_close(self):
         try:

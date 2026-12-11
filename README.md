@@ -106,6 +106,7 @@ Tes koneksi asli (opsional, akun harus sedang live): `$env:PEAKVIEW_LIVE_TEST = 
 ## Catatan
 
 - Kalau angka viewer salah ke-OCR (misal "1.2K" malah jadi 12), recalibrate dan pastikan kotak benar-benar pas dengan angka (jangan ada ikon mata atau teks lain di dalam kotak).
+- Jendela **Debug** tidak ikut tertangkap (Windows 10 versi 2004 ke atas), jadi boleh menutupi counter. Jendela itu juga tidak muncul di screenshot atau screen share. Di Windows yang lebih lama, geser kalau menutupi counter.
 - Format yang didukung: angka biasa (`1234`, `1,234`, `1.234`), suffix K/M (`1.2K`, `1,2K`, `1.5M`), suffix `rb`/`jt` (`850 rb`, `2 jt`), boleh diikuti label `menonton`, `penonton`, `watching`, atau `viewers` (juga kalau menempel, misalnya `5Kpenonton`).
 - Angka desimal tanpa suffix (`1.5`, `1,5`) sengaja tidak dibaca, supaya tidak berubah jadi 15 kalau huruf `K`-nya hilang.
 - Segment list (31 segment) untuk format BO3. Kalau perlu BO5/BO7, edit `segments.py` range loop.
