@@ -31,7 +31,14 @@ def _engine() -> RapidOCR:
 
 
 # Match number tokens like: 1234, 1,234, 1.2K, 1.5M, 2 jt, 850 rb
-_NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*\s*(?:[KMkm]|[Jj][Tt]|[Rr][Bb])?")
+_NUMBER_PATTERN = re.compile(r"(?P<number>\d+(?:[.,]\d+)*)(?P<gap>\s*)(?P<suffix>[KMkm]|[Jj][Tt]|[Rr][Bb])?")
+_SHORT_DECIMAL = re.compile(r"\d+[.,]\d{1,2}")
+# 1.234 or 1,234,567: one separator used throughout. Anything else with a separator is not a plain count.
+_GROUPED_THOUSANDS = re.compile(r"[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*")
+# Words that follow a viewer count. OCR often drops the space before them, so "5Mmenonton" is 5M + menonton
+# and "45menonton" is 45 + menonton.
+_VIEWER_LABEL = re.compile(r"(?:(?:sedang\s*)?menonton|penonton|watching(?:\s*now)?|viewers?)(?![A-Za-z])", re.IGNORECASE)
+_LATIN_LETTER = re.compile(r"[A-Za-z]")
 _SUFFIX_MULT = {"k": 1_000, "rb": 1_000, "m": 1_000_000, "jt": 1_000_000}
 
 
@@ -60,11 +67,16 @@ def normalize_number(text: str):
     if mult > 1:
         s = s.replace(",", ".")
         try:
-            return int(float(s) * mult)
+            # Nearest integer: float products such as 32.3 * 1000 fall just below the exact value.
+            return round(float(s) * mult)
         except ValueError:
             return None
     else:
-        s = re.sub(r"[.,]", "", s)
+        # No suffix: "," or "." is only a thousands separator. "1.5" is rejected, never read as 15.
+        if "." in s or "," in s:
+            if not _GROUPED_THOUSANDS.fullmatch(s):
+                return None
+            s = s.replace(".", "").replace(",", "")
         if not s.isdigit():
             return None
         try:
@@ -73,9 +85,37 @@ def normalize_number(text: str):
             return None
 
 
+def _count_token(match: re.Match):
+    """The part of a match to parse, or None when the size of the count cannot be known.
+
+    A single K or M may be a multiplier or the first letter of a word. rb and jt need no such check because
+    no counter label starts with them.
+    """
+    number, gap, suffix = match.group("number", "gap", "suffix")
+    if not suffix or len(suffix) != 1:
+        return match.group(0)
+    text = match.string
+    if _VIEWER_LABEL.match(text, match.start("suffix")):
+        return number  # the letter starts a label: "45menonton"
+    if not _LATIN_LETTER.match(text, match.end()):
+        return match.group(0)  # a suffix on its own
+    if _VIEWER_LABEL.match(text, match.end()):
+        # "5Kpenonton". No counter shows three decimals, so "1,234mmenonton" is not trusted.
+        return match.group(0) if number.isdigit() or _SHORT_DECIMAL.fullmatch(number) else None
+    if _SHORT_DECIMAL.fullmatch(number):
+        # Only a suffix makes sense of "1.2K..." glued to a word. Spaced from it, the size is unknown.
+        return None if gap else match.group(0)
+    if gap or _GROUPED_THOUSANDS.fullmatch(number):
+        return number
+    return None  # an unknown word glued to a whole number: "45m..." may be 45 or 45 million
+
+
 def _extract_numbers(text: str):
-    for tok in _NUMBER_PATTERN.findall(text):
-        val = normalize_number(tok)
+    for match in _NUMBER_PATTERN.finditer(text):
+        token = _count_token(match)
+        if token is None:
+            continue
+        val = normalize_number(token)
         if val is not None and val > 0:
             yield val
 
