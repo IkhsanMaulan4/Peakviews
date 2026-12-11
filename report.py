@@ -204,7 +204,6 @@ def _build_summary(ws, peaks, sources, active_segments):
         ac = ws.cell(row=r, column=3, value=round(channel_totals[src] / n_seg))
         ac.number_format = NUM_FMT
         ac.border = BORDER
-    last = hdr + len(sources)
 
     # --- Lebar kolom ---
     ws.column_dimensions["A"].width = 34

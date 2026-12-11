@@ -1,7 +1,6 @@
 """Transparent overlay calibration: drag 4 boxes over live screen to mark viewer count positions."""
 import json
 import tkinter as tk
-from pathlib import Path
 from segments import SOURCES
 from paths import app_dir
 from screen_utils import enable_dpi_awareness, virtual_screen

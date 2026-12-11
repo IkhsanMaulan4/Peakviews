@@ -1,0 +1,22 @@
+# Ruff only. pytest has no section here on purpose: discovery and imports stay as they were (tests/conftest.py).
+# Commands and policy: CLAUDE.md and docs/ENGINEERING_STANDARDS.md.
+
+[tool.ruff]
+target-version = "py313"   # the venv runs 3.13.5
+line-length = 120          # code goes up to 128 columns, only 54 lines pass 100
+# Not project code: bundled third-party binaries and JS, the build and venv folders, and a local scratch script
+# that .gitignore already lists. force-exclude makes this hold when a path is passed on the command line.
+extend-exclude = ["vendor", "web", "peakview-env", "build", "dist", "verify_report.py"]
+force-exclude = true
+
+[tool.ruff.lint]
+# Blocking: `ruff check` must exit 0. Chosen for correctness. F = Pyflakes, B = likely bugs.
+select = ["E4", "E7", "E9", "F", "B"]
+
+[tool.ruff.format]
+# Advisory for old code. Format only files you create or edit on purpose.
+# Ruff 0.17 also formats Python code blocks inside Markdown, so `ruff format .` would rewrite docs/*.md. Keep it to .py.
+exclude = ["*.md"]
+# line-ending stays "auto": Ruff keeps each file's current LF or CRLF.
+quote-style = "double"
+line-ending = "auto"

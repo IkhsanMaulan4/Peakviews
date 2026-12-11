@@ -1,12 +1,10 @@
 """Main GUI - always-on-top window dengan tombol Next/Prev/Recalibrate/Export."""
 import os
 import threading
-import time
 import tkinter as tk
 import webbrowser
 from tkinter import messagebox
 from datetime import datetime
-from pathlib import Path
 
 from segments import (
     SEGMENTS, SOURCES,
