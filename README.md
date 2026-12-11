@@ -69,6 +69,7 @@ Tombol **Report** membuat `output/laporan_peak_YYYY-MM-DD_HHMM.xlsx` dari peak y
 
 - Selama app jalan, nilai viewer yang sudah dibersihkan dicatat tiap 5 detik ke `output/timeline_YYYY-MM-DD_HHMM.csv` (kolom: `timestamp, segment, <source...>, flags`).
 - Pembersihan memakai filter anti-spike yang sama dengan peak (median 7 sampel, cek kesepakatan ±5%, lonjakan/penurunan >1.3x harus konsisten 3 siklus). Nilai yang ditolak ditandai `held`/`gap` di kolom `flags`.
+- Kalau OCR gagal baca sebentar, nilai terakhir dipertahankan (`held`). Setelah 5 detik tanpa bacaan valid, kolom source dikosongkan (`gap`), grafik dan web menampilkan bolong/`--`, dan peak yang sudah tercatat tetap.
 - Label source di window berubah **kuning** kalau 5 detik tanpa bacaan valid dan **merah** setelah 15 detik (stream mati, window tertutup, atau kotak kalibrasi geser). Kembali normal otomatis saat bacaan pulih.
 - Kalau source diubah atau recalibrate di tengah event, CSV baru (`..._2.csv`) dimulai; Report memakai CSV terbaru.
 
