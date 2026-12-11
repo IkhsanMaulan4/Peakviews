@@ -168,6 +168,18 @@ def _grab(sct, region) -> Image.Image:
     return Image.frombytes("RGB", raw.size, raw.rgb)
 
 
+def _grab_all(regions: dict) -> dict:
+    """{label: crop, or None if that region could not be grabbed}. One bad region must not lose the others."""
+    grabs = {}
+    with mss.mss() as sct:
+        for label, region in regions.items():
+            try:
+                grabs[label] = _grab(sct, region)
+            except Exception:  # noqa: BLE001 - any grab failure is reported as "no reading" for that source
+                grabs[label] = None
+    return grabs
+
+
 def capture_all(regions: dict) -> dict:
     """regions: {label: [x,y,w,h]} -> {label: int|None}.
 
@@ -178,11 +190,12 @@ def capture_all(regions: dict) -> dict:
     if not regions:
         return {}
 
-    with mss.mss() as sct:
-        grabs = {label: _grab(sct, region) for label, region in regions.items()}
+    grabs = _grab_all(regions)
 
     def ocr_one(item):
         label, img = item
+        if img is None:
+            return label, None
         try:
             return label, _ocr_image(img)
         except Exception:
@@ -210,15 +223,17 @@ def capture_all_with_debug(regions: dict) -> dict:
     if not regions:
         return {}
 
-    with mss.mss() as sct:
-        grabs = {label: _grab(sct, region) for label, region in regions.items()}
+    grabs = _grab_all(regions)
 
     def ocr_one(item):
         label, img = item
+        empty = {"value": None, "bin": None, "bin_inv": None, "votes": Counter(), "conf": {}}
+        if img is None:
+            return label, empty
         try:
             value, votes, conf_sum, used_img = _ocr_image_core(img)
         except Exception:
-            return label, {"value": None, "bin": None, "bin_inv": None, "votes": Counter(), "conf": {}}
+            return label, empty
         avg_conf = {v: conf_sum[v] / votes[v] for v in votes}
         return label, {
             "value": value,
