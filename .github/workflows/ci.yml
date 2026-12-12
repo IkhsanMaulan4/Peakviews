@@ -1,0 +1,117 @@
+# Quality gates. Check names, what is required and how to handle a failure: docs/CI.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.5"
+          architecture: x64
+      - name: Install Ruff
+        run: python -m pip install ruff -c .github/constraints.txt
+      - name: Blocking rules
+        run: python -m ruff check --output-format=github
+      - name: Advisory rules (informational)
+        if: ${{ !cancelled() }}
+        run: python -m ruff check --exit-zero --select I,S110,BLE001 --statistics
+
+  tests-offline:
+    name: Tests (offline)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.5"
+          architecture: x64
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt -c .github/constraints.txt
+      - name: Check installed packages
+        run: python -m pip check
+      - name: Run offline tests
+        run: python -m pytest -m "not gui and not live_tiktok" -rA --durations=25 --junitxml=test-results/offline.xml
+      - name: Verify the number of tests that ran
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/check_tests.py test-results/offline.xml --min 396
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-offline
+          path: test-results/
+          if-no-files-found: error
+          retention-days: 30
+
+  tests-gui:
+    name: Tests (GUI)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.5"
+          architecture: x64
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt -c .github/constraints.txt
+      - name: Run GUI tests
+        run: python -m pytest -m gui -rA --durations=25 --junitxml=test-results/gui.xml
+      - name: Verify the number of tests that ran
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/check_tests.py test-results/gui.xml --min 7
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-gui
+          path: test-results/
+          if-no-files-found: error
+          retention-days: 30
+
+  build:
+    name: Build (PyInstaller)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.5"
+          architecture: x64
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -c .github/constraints.txt
+      - name: Build the application
+        run: python -m PyInstaller PeakView.spec --noconfirm
+      - name: Verify the bundle contents
+        run: python .github/scripts/check_build.py dist/PeakView
