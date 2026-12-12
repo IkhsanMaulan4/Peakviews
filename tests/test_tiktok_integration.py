@@ -12,7 +12,10 @@ from tiktok_live import LIVE, OFFLINE, TikTokMonitor
 
 USERNAME = os.environ.get("PEAKVIEW_LIVE_TEST")
 
-pytestmark = pytest.mark.skipif(not USERNAME, reason="set PEAKVIEW_LIVE_TEST=<live username>")
+pytestmark = [
+    pytest.mark.live_tiktok,
+    pytest.mark.skipif(not USERNAME, reason="set PEAKVIEW_LIVE_TEST=<live username>"),
+]
 
 
 def test_real_live_stream_reports_actual_viewer_count(tmp_path):

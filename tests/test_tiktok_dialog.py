@@ -1,11 +1,13 @@
 """Tk smoke test: the dialog builds, renders a monitor snapshot and closes cleanly."""
+import tkinter as tk
+
 import pytest
 
-tk = pytest.importorskip("tkinter")
+from tests.test_tiktok_hub import FakeMonitor
+from tiktok_dialog import TikTokDialog
+from tiktok_hub import TikTokHub
 
-from tests.test_tiktok_hub import FakeMonitor  # noqa: E402
-from tiktok_dialog import TikTokDialog  # noqa: E402
-from tiktok_hub import TikTokHub  # noqa: E402
+pytestmark = pytest.mark.gui
 
 
 class SnapMonitor(FakeMonitor):
@@ -17,10 +19,7 @@ class SnapMonitor(FakeMonitor):
 
 @pytest.fixture
 def root():
-    try:
-        r = tk.Tk()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk unavailable: {str(exc)[:120]}")
+    r = tk.Tk()
     r.withdraw()
     yield r
     r.destroy()

@@ -1,24 +1,23 @@
 """The main window must be big enough for its own widgets at 125% display scaling."""
 
+import tkinter as tk
+
 import pytest
 
-tk = pytest.importorskip("tkinter")
+import main
+import storage
+from tests.test_tiktok_hub import FakeMonitor
+from tiktok_hub import TikTokHub
 
-import main  # noqa: E402
-import storage  # noqa: E402
-from tests.test_tiktok_hub import FakeMonitor  # noqa: E402
-from tiktok_hub import TikTokHub  # noqa: E402
+pytestmark = pytest.mark.gui
 
 NAMES = [f"SOURCE-{i}-YT" for i in range(8)]
 
 
 @pytest.fixture(scope="module")
 def interpreter():
-    """One Tcl interpreter for the module: starting one fails now and then on this setup."""
-    try:
-        master = tk.Tk()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk unavailable: {str(exc)[:120]}")
+    """One Tcl interpreter for the module, scaled once."""
+    master = tk.Tk()
     master.withdraw()
     master.tk.call("tk", "scaling", 120 / 72)  # fonts as on a 120 DPI (125%) display
     yield master

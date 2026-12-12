@@ -1,11 +1,13 @@
 """GUI wiring: a TikTok-fed source becomes active without calibration and skips OCR."""
+import tkinter as tk
+
 import pytest
 
-tk = pytest.importorskip("tkinter")
+import main
+from tests.test_tiktok_hub import FakeMonitor
+from tiktok_hub import TikTokHub
 
-import main  # noqa: E402
-from tests.test_tiktok_hub import FakeMonitor  # noqa: E402
-from tiktok_hub import TikTokHub  # noqa: E402
+pytestmark = pytest.mark.gui
 
 if len(main.SOURCES) < 2:
     pytest.skip("needs two sources", allow_module_level=True)
@@ -14,10 +16,7 @@ OCR_SRC, TT_SRC = main.SOURCES[0], main.SOURCES[1]
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
-    try:
-        root = tk.Tk()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk unavailable: {str(exc)[:120]}")
+    root = tk.Tk()
     root.withdraw()
     monkeypatch.setattr(main, "OUTPUT_DIR", tmp_path / "out")
     monkeypatch.setattr(main, "TIKTOK_LINKS_FILE", tmp_path / "links.json")
