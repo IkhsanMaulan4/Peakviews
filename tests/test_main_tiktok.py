@@ -48,6 +48,9 @@ def test_tiktok_source_activates_and_bypasses_ocr(app):
     def check():
         ticks[0] += 1
         if app.live.get(TT_SRC) == 4321 and app.ocr_calls or ticks[0] > 60:
+            app._stop.set()
+        # Leave the mainloop only once the capture thread has ended: its after() raises when no mainloop runs.
+        if app._stop.is_set() and not app.thread.is_alive():
             app.root.quit()
         else:
             app.root.after(50, check)
