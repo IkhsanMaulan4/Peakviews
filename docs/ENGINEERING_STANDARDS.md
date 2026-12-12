@@ -35,7 +35,7 @@ Project-specific rules. Global workflow, review, security and approval rules com
 - Accuracy-critical code needs a test for every change: `capture.normalize_number`, `storage.PeakStore`, `timeline.SeriesCleaner`. Use a real misread as the test case.
 - The live TikTok test stays opt-in (`PEAKVIEW_LIVE_TEST`).
 - Fix the code, not the test, unless the test is wrong. Never delete or weaken a test to get green.
-- Baseline on 2026-12-09 before Phase 2C: 182 collected, 181 passed, 1 skipped (live TikTok), 0 failed, about 36 s, 72% line coverage. After Phase 2C.1: 346 collected, 345 passed, 1 skipped, 0 xfail, 0 failed, about 40 to 55 s. After the parser contract follow-up: 395 collected, 394 passed, 1 skipped. No coverage target is enforced.
+- Baseline on 2026-12-09 before Phase 2C: 182 collected, 181 passed, 1 skipped (live TikTok), 0 failed, about 36 s, 72% line coverage. After Phase 2C.1: 346 collected, 345 passed, 1 skipped, 0 xfail, 0 failed, about 40 to 55 s. After the parser contract follow-up: 395 collected, 394 passed, 1 skipped. After Phase 2E on 2026-12-12: 404 collected, 403 passed, 1 skipped, about 25 to 55 s. No coverage target is enforced.
 
 ### Test organization (Phase 2C)
 
@@ -52,7 +52,22 @@ Project-specific rules. Global workflow, review, security and approval rules com
 - Critical invariants now under test: a peak never decreases; a single or short burst of misreads never reaches the peak; a real jump of more than 1.3x is believed only on the 7th consistent read; missing or non-positive reads never become values and never confirm a pending jump; after 5 s without a valid read a source is blank everywhere (the stored peak stays); a single K or M followed by more letters is not trusted as a multiplier unless the number before it makes that certain; one failing source never blanks the others (OCR read); an unknown or empty source never comes out of `load_calibration`; a TikTok viewer value that is not an int never reaches the session; the client is always closed.
 - Prove a new test can fail: copy the project to a scratch folder, mutate one constant or line there, and expect red. Do not mutate the repo tree.
 - Needs a real run, not tests: actual OCR accuracy on a live counter, the calibration drag overlay on several monitors and DPI scales, a live TikTok stream.
-- Tk tests skip with the real `TclError` text. On this machine Tcl sometimes fails to read `init.tcl` from the Anaconda folder, which shows up as an occasional skip. It is an environment fault, not a display fault.
+
+### Test categories and skip policy (Phase 2E.1)
+
+| Group | Select with | Needs | May skip |
+|---|---|---|---|
+| Offline (no mark) | `-m "not gui and not live_tiktok"` | nothing: fake OCR engine, fake `mss`, fake TikTok client, loopback HTTP | no |
+| GUI (`gui`) | `-m gui` | Windows desktop session with Tcl/Tk | no |
+| Live TikTok (`live_tiktok`) | `-m live_tiktok` | `PEAKVIEW_LIVE_TEST`, internet, a live account | yes |
+
+Real OCR, browser, and packaging checks are not pytest tests. They are the `verify` scripts (`ocr_corpus.py`, `web_serve.py`, `gui_check.py`, `layout_check.py`, `exe_check.py`).
+
+- The default run holds every group. A skip without the `live_tiktok` mark, including a module-level one, fails the run (`tests/conftest.py`). To leave GUI tests out where there is no desktop, pass `-m "not gui"`, which pytest reports as deselected.
+- A GUI test lets `Tk()` errors propagate. Do not turn them into skips.
+- New GUI test files set `pytestmark = pytest.mark.gui`. The mark also makes `conftest.py` collect garbage on the main thread after each test. Without that, the collector can finalize a Tk object on a worker thread and Tcl aborts the process (`Tcl_AsyncDelete`).
+- pytest runs with `--capture=sys` (`pyproject.toml`). The default `fd` capture makes `Tk()` fail at random on Windows. Do not switch it back.
+- Keep a full log: `... -m pytest -rA --durations=0 --junitxml=<file>.xml > <file>.log 2>&1`.
 
 ## Viewer-count number contract (`capture.py`)
 
@@ -78,7 +93,7 @@ Known limits: `45mmenonton` (a doubled letter) reads as 45 million, the same sha
 Apply what fits the task. Trivial changes do not need expensive checks.
 
 1. Acceptance criteria are met.
-2. The full `pytest` run passes. The expected non-passes are the one live-TikTok skip and the strict xfails for known defects. Any other skip or new failure is explained. Any new failure is explained. `ruff check` exits 0, and the advisory command shows no new hits in the files you changed.
+2. The full `pytest` run passes. The expected non-passes are the one live-TikTok skip and the strict xfails for known defects. Any other skip fails the run. Any new failure is explained. `ruff check` exits 0, and the advisory command shows no new hits in the files you changed.
 3. New or changed behaviour has a test. A bug fix has a regression test that failed before the fix.
 4. Runtime behaviour was checked where tests cannot reach it: run the app for GUI, capture or calibration changes, open the web page for web changes, open the file for report or export changes. If it could not be run, the report says so.
 5. Layering holds: no Tk in core modules, web state only through `WebContext`, shared lists mutated in place.
@@ -115,7 +130,7 @@ The user does these by hand: approving anything that opens windows, captures the
 - Report exact commands and their results: collected, passed, failed, skipped, duration.
 - Label each claim as measured, inferred or not verified. Never state a check passed unless it ran.
 - Compare against the baseline above. A failure present before the change is reported as pre-existing.
-- Do not commit, push, merge or build a release without the owner's explicit approval.
+- Do not commit, push, merge or build a release without the owner's explicit approval. Merge gates and the full approval list: [CI.md](CI.md).
 
 ## Static analysis and formatting (Ruff 0.17.6)
 

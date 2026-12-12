@@ -29,7 +29,7 @@ All run from the repo root with `peakview-env\Scripts\python .claude\skills\veri
 | Main window size or widgets | `layout_check.py` (no window, no capture) | No |
 | Capture, calibration, GUI, segments, sources, startup | `gui_check.py` | **Yes, every time**: it opens windows and captures their rectangles for about 3 minutes |
 
-For the packaged exe, build into a temporary directory, never over `dist/`, then run `exe_check.py <tmp>\dist\PeakView` (**ask first**: it starts the exe and captures a test window):
+For the packaged exe, build into a temporary directory, never over `dist/`, check its files with `.github\scripts\check_build.py <tmp>\dist\PeakView`, then run `exe_check.py <tmp>\dist\PeakView` (**ask first**: it starts the exe and captures a test window):
 `peakview-env\Scripts\python -m PyInstaller PeakView.spec --noconfirm --distpath <tmp>\dist --workpath <tmp>\build`
 
 ## Driving the dashboard
@@ -44,7 +44,7 @@ For the packaged exe, build into a temporary directory, never over `dist/`, then
 
 - Never connect to a real TikTok live, expose the server beyond `127.0.0.1`, build over `build/` or `dist/`, or point a script at real user data without the user's explicit approval.
 - A script's exit code is evidence for its own checks only. Read screenshots before citing them.
-- Known flaky: `Tk()` now and then fails to start under pytest (`init.tcl`, `tk.tcl`, `tcl_findLibrary`) and the Tk tests skip. Run `pytest -rs`, name them, and count a skipped Tk test as not run. Do not treat a failure as flaky.
+- No known flaky tests. A skip without the `live_tiktok` mark fails the run. Do not treat a failure as flaky.
 - A failed check stays failed. Do not rerun until green: rerun once to learn whether it reproduces, and report both runs.
 - A feature moves to PASS in the Feature Map only after its runtime check ran in this session. Otherwise write AUTOMATED ONLY, BLOCKED or NOT TESTED.
 

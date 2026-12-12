@@ -223,6 +223,7 @@ Manual live checklist:
 - **Purpose:** run on a PC without Python.
 - **Source files:** `PeakView.spec`, `build.bat`, `dist-README.txt`.
 - **Verify:** build into a temporary directory, then `exe_check.py <dir>`. **Needs:** PyInstaller from the venv; approval to start the exe. `build.bat` overwrites `dist/`.
+- **Automated:** `.github/scripts/check_build.py <dir>` checks that the bundle holds its files. It does not start the exe, so it does not change the status below ([CI.md](CI.md)).
 - **Evidence:** PyInstaller 6.20.0 built in 99 s, 239 MB, with `web/`, the three OCR models and Tcl/Tk bundled. The exe showed its window after 1.8 s, read `4,321` with its bundled OCR into the timeline, and exited 0 on close.
 - **Limits:** `upx` is not installed, so nothing was compressed. NOT TESTED: a PC without Python or Anaconda, the web dashboard and TikTok from the exe, `build.bat` itself.
 - **Status:** PASS on the build machine.

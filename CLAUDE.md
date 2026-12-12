@@ -16,7 +16,7 @@ Run from the repo root. Validated on 2026-12-09 unless marked otherwise.
 |---|---|
 | Setup venv and deps | `setup.bat` (not executed: installs packages) |
 | Run the app | `run.bat` or `peakview-env\Scripts\python main.py` (not executed: opens GUI and captures the screen) |
-| All tests | `peakview-env\Scripts\python -m pytest` (404 collected, about 40 s) |
+| All tests | `peakview-env\Scripts\python -m pytest` (404 collected, about 40 s; 7 are `gui` and need a desktop) |
 | One file / one test | `... -m pytest tests\test_session.py -q`, `... -m pytest tests\test_webserver.py::test_idle_connection_is_dropped` |
 | By keyword | `... -m pytest -k spike` |
 | Coverage | `... -m pytest --cov=.` (writes `.coverage`, now gitignored) |
@@ -62,13 +62,17 @@ Run from the repo root. Validated on 2026-12-09 unless marked otherwise.
 - Never run `ruff format .` or `ruff check --fix` on the whole project. 31 of 39 Python files differ from Ruff style, so a bulk run would rewrite most of the code and mix with the uncommitted TikTok work. Format only files you create or touch on purpose, and review the diff.
 - Details and rationale: [docs/ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md).
 
+## CI
+
+`.github/workflows/ci.yml` runs Ruff, the tests and a build check. Gates, test-count floors, dependency constraints and failure handling: [docs/CI.md](docs/CI.md).
+
 ## Runtime verification
 
 Run `/verify` after a behaviour change. It reads [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) (feature status and proof) and uses the scripts in `.claude/skills/verify/scripts/`, which work on a temporary copy of the app. Ask the user before `gui_check.py` (opens windows, captures the screen) and `--excel`. Keep the map's status honest: PASS only after a runtime run.
 
 ## Testing and Definition of Done
 
-Follow [docs/ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md). In short: full `pytest` run green (1 skipped test is expected), a regression test for every bug fix, runtime check for GUI or web changes, docs updated, and a report that states what ran and what did not.
+Follow [docs/ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md). In short: full `pytest` run green (only the live TikTok test may skip; any other skip fails the run), a regression test for every bug fix, runtime check for GUI or web changes, docs updated, and a report that states what ran and what did not.
 
 The default test run must never reach the network. The TikTok runner is injectable and the live test is opt-in.
 
