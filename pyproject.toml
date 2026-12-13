@@ -1,0 +1,31 @@
+# pytest and Ruff. Commands and policy: CLAUDE.md and docs/ENGINEERING_STANDARDS.md.
+
+[tool.pytest.ini_options]
+# capture=sys, not the default fd: with fd capture, tk.Tk() fails at random on Windows (about 1 start in 10),
+# with "Can't find a usable init.tcl/tk.tcl" or "invalid command name tcl_findLibrary" for files that exist.
+addopts = "--capture=sys --strict-markers"
+# Tests without a mark are offline and need no desktop. Skip policy: tests/conftest.py.
+markers = [
+    "gui: creates real Tk windows, so it needs a Windows desktop session",
+    "live_tiktok: connects to a real TikTok LIVE; opt-in through PEAKVIEW_LIVE_TEST, the only tests that may skip",
+]
+
+[tool.ruff]
+target-version = "py313"   # the venv runs 3.13.5
+line-length = 120          # code goes up to 128 columns, only 54 lines pass 100
+# Not project code: bundled third-party binaries and JS, the build and venv folders, and a local scratch script
+# that .gitignore already lists. force-exclude makes this hold when a path is passed on the command line.
+extend-exclude = ["vendor", "web", "peakview-env", "build", "dist", "verify_report.py"]
+force-exclude = true
+
+[tool.ruff.lint]
+# Blocking: `ruff check` must exit 0. Chosen for correctness. F = Pyflakes, B = likely bugs.
+select = ["E4", "E7", "E9", "F", "B"]
+
+[tool.ruff.format]
+# Advisory for old code. Format only files you create or edit on purpose.
+# Ruff 0.17 also formats Python code blocks inside Markdown, so `ruff format .` would rewrite docs/*.md. Keep it to .py.
+exclude = ["*.md"]
+# line-ending stays "auto": Ruff keeps each file's current LF or CRLF.
+quote-style = "double"
+line-ending = "auto"

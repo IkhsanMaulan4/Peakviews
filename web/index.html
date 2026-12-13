@@ -13,6 +13,7 @@
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" data-tab="control" aria-selected="true">Kontrol</button>
     <button class="tab" role="tab" data-tab="dashboard" aria-selected="false">Dashboard</button>
+    <button class="tab" role="tab" data-tab="tiktok" aria-selected="false">TikTok</button>
   </nav>
   <div id="conn" class="conn" role="status">menghubungkan…</div>
 </header>
@@ -44,9 +45,16 @@
     <h2>Peak per segmen</h2>
     <div class="table-wrap"><table id="summary"></table></div>
   </section>
+
+  <section id="tab-tiktok" class="panel" role="tabpanel" hidden>
+    <p class="tt-note">Masukkan username atau URL TikTok LIVE, lalu Start. Source yang aktif memakai angka penonton
+      langsung dari TikTok (tanpa OCR). Peak &amp; average hanya mencakup periode monitoring. Jam dalam WIB.</p>
+    <div id="tt-list" class="tt-list"></div>
+  </section>
 </main>
 
 <script src="/vendor/chart.umd.js"></script>
 <script src="/app.js"></script>
+<script src="/tiktok.js"></script>
 </body>
 </html>

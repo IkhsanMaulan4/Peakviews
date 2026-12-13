@@ -2,6 +2,8 @@
 import tkinter as tk
 from tkinter import messagebox
 
+from screen_utils import place_beside
+
 
 def run_source_editor(parent, current_sources: list[str]) -> tuple[list[str], dict[str, str]] | None:
     """Open the source editor. Returns (new_sources, rename_map) on Save, None on Cancel.
@@ -13,7 +15,7 @@ def run_source_editor(parent, current_sources: list[str]) -> tuple[list[str], di
     dlg.attributes("-topmost", True)
     dlg.transient(parent)
     dlg.grab_set()
-    dlg.geometry("380x360+1050+120")
+    place_beside(dlg, parent, 380, 360)
     dlg.resizable(False, True)
 
     tk.Label(

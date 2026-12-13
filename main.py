@@ -1,12 +1,10 @@
 """Main GUI - always-on-top window dengan tombol Next/Prev/Recalibrate/Export."""
 import os
 import threading
-import time
 import tkinter as tk
 import webbrowser
 from tkinter import messagebox
 from datetime import datetime
-from pathlib import Path
 
 from segments import (
     SEGMENTS, SOURCES,
@@ -26,8 +24,12 @@ from report import generate_report as build_report, NoDataError
 from web_api import WebContext
 from web_launcher import WebController
 from qr_dialog import WebDialog
+from screen_utils import enable_dpi_awareness, place_window, primary_monitor
+from tiktok_hub import TikTokHub
+from tiktok_dialog import TikTokDialog
 
 OUTPUT_DIR = app_dir() / "output"
+TIKTOK_LINKS_FILE = app_dir() / "tiktok_links.json"
 POLL_INTERVAL = 0.3  # seconds
 
 
@@ -35,7 +37,9 @@ class PeakViewApp:
     def __init__(self, root: tk.Tk, regions: dict):
         self.root = root
         self.regions = regions
-        self.active_sources = [s for s in SOURCES if s in regions]
+        self.tiktok = TikTokHub(OUTPUT_DIR, TIKTOK_LINKS_FILE, on_change=self._on_tiktok_changed_threadsafe)
+        self.tiktok_dialog: TikTokDialog | None = None
+        self.active_sources = self._compute_active_sources()
         self.store = PeakStore()
         self.session = SessionState(SEGMENTS)
         self.session.subscribe(self._on_segment_changed_threadsafe)
@@ -52,17 +56,22 @@ class PeakViewApp:
             segments=SEGMENTS, sources=self.active_sources,
             is_running=lambda: not self._stop.is_set(),
             report_builder=self.build_report_file,
+            tiktok=self.tiktok,
+            all_sources=SOURCES,  # live reference: the source editor mutates it in place
         )
         self.web = WebController(self.web_ctx)
         self.web_dialog: WebDialog | None = None
 
         root.title("Peak View")
         root.attributes("-topmost", True)
-        root.geometry("540x360+1000+50")
         root.resizable(False, False)
-
+        self._window_size = (540, 360)  # minimum; grows when the widgets need more
         self._build_ui()
         self._render()
+        # Top-right of the primary monitor, whatever its resolution.
+        pl, pt, pw, _ = primary_monitor()
+        width, height = self._window_size
+        place_window(root, pl + pw - width - 20, pt + 50, width, height)
 
         self.thread = threading.Thread(target=self._capture_loop, daemon=True)
         self.thread.start()
@@ -97,6 +106,7 @@ class PeakViewApp:
         tk.Button(btn_frame, text="Reset Current", width=12, fg="red", command=self.reset_current).grid(row=0, column=2, padx=2)
         self.web_button = tk.Button(btn_frame, text="Go to web", width=10, command=self.go_to_web)
         self.web_button.grid(row=0, column=3, padx=2)
+        tk.Button(btn_frame, text="TikTok", width=7, command=self.open_tiktok).grid(row=0, column=4, padx=2)
 
         btn_frame2 = tk.Frame(self.root)
         btn_frame2.pack(**pad)
@@ -115,9 +125,11 @@ class PeakViewApp:
         seg = SEGMENTS[index]
         self.seg_label.config(text=f"[{index + 1}/{len(SEGMENTS)}] {seg}")
         default_bg = self.root.cget("bg")
+        tiktok_fed = set(self.tiktok.values())
         for src, lbl in self.live_labels.items():
             val = self.live.get(src)
             display = self._fmt(val) if val is not None else "--"
+            name = f"{src}*" if src in tiktok_fed else src  # * = value straight from TikTok
             state = self.timeline.status(src)
             if state == STATUS_ERROR:
                 colors = {"bg": "red", "fg": "white"}
@@ -125,13 +137,23 @@ class PeakViewApp:
                 colors = {"bg": "gold", "fg": "black"}
             else:
                 colors = {"bg": default_bg, "fg": "black"}
-            lbl.config(text=f"{src}: {display}", **colors)
+            lbl.config(text=f"{name}: {display}", **colors)
         peaks = self.store.get_current(seg)
         lines = ["Peak:"]
         for s in self.active_sources:
             raw = peaks[s] or 0
             lines.append(f"  {s}: {raw:,}  ({self._fmt(raw)})")
         self.peak_label.config(text="\n".join(lines))
+        self._grow_window()
+
+    def _grow_window(self):
+        """Display scaling and extra sources need more room than the minimum. Never shrinks."""
+        self.root.update_idletasks()
+        width, height = self._window_size
+        size = (max(width, self.root.winfo_reqwidth()), max(height, self.root.winfo_reqheight()))
+        if size != self._window_size:
+            self._window_size = size
+            self.root.geometry(f"{size[0]}x{size[1]}")
 
     @staticmethod
     def _fmt(n):
@@ -148,12 +170,17 @@ class PeakViewApp:
         while not self._stop.is_set():
             try:
                 dbg = self.debug_window  # snapshot once per cycle
+                # TikTok-fed sources skip OCR: their value is TikTok's own count,
+                # or None when stale/offline (never a held-over number).
+                tiktok_values = self.tiktok.values()
+                regions = {s: r for s, r in self.regions.items() if s not in tiktok_values}
                 if dbg is not None:
-                    debug_results = capture_all_with_debug(self.regions)
+                    debug_results = capture_all_with_debug(regions) if regions else {}
                     results = {k: r["value"] for k, r in debug_results.items()}
                     self.root.after(0, lambda r=debug_results, w=dbg: w.update_debug(r))
                 else:
-                    results = capture_all(self.regions)
+                    results = capture_all(regions) if regions else {}
+                results.update(tiktok_values)
                 self.live = results
                 seg = self.session.current_name()
                 self.timeline.feed(seg, results)
@@ -168,9 +195,46 @@ class PeakViewApp:
                 self.root.after(0, lambda msg=str(e): self.status.set(f"Capture err: {msg[:40]}"))
             self._stop.wait(POLL_INTERVAL)
 
+    def _compute_active_sources(self):
+        """Calibrated sources plus sources fed by TikTok, in SOURCES order."""
+        fed = set(self.tiktok.monitored_sources())
+        return [s for s in SOURCES if s in self.regions or s in fed]
+
     def _set_active_sources(self, sources):
+        """Swap the active source list and rebuild everything keyed by it."""
         self.active_sources = sources
         self.web_ctx.sources = sources  # web thread reads this reference
+        self.live = {src: None for src in sources}
+        self.timeline.set_sources(sources)
+        for widget in self.live_frame.winfo_children():
+            widget.destroy()
+        self.live_labels = {}
+        for i, src in enumerate(sources):
+            lbl = tk.Label(self.live_frame, text=f"{src}: --", font=("Consolas", 10), width=18, anchor="w")
+            lbl.grid(row=i // 2, column=i % 2, padx=4, pady=2)
+            self.live_labels[src] = lbl
+
+    def _on_tiktok_changed_threadsafe(self):
+        # Fires from monitor / web threads.
+        try:
+            self.root.after(0, self._on_tiktok_changed)
+        except (tk.TclError, RuntimeError):
+            pass  # window already closing
+
+    def _on_tiktok_changed(self):
+        wanted = self._compute_active_sources()
+        if wanted != self.active_sources:
+            self._set_active_sources(wanted)
+        self._render()
+
+    def open_tiktok(self):
+        if self.tiktok_dialog is not None and self.tiktok_dialog.winfo_exists():
+            self.tiktok_dialog.lift()
+            return
+        self.tiktok_dialog = TikTokDialog(self.root, self.tiktok, list(SOURCES), on_close=self._on_tiktok_dialog_closed)
+
+    def _on_tiktok_dialog_closed(self):
+        self.tiktok_dialog = None
 
     def go_to_web(self):
         try:
@@ -252,18 +316,7 @@ class PeakViewApp:
             pass
         if new_regions:
             self.regions = new_regions
-            self._set_active_sources([s for s in SOURCES if s in new_regions])
-            for widget in self.live_frame.winfo_children():
-                widget.destroy()
-            self.live_labels = {}
-            self.live = {src: None for src in self.active_sources}
-            self.timeline.set_sources(self.active_sources)
-            for i, src in enumerate(self.active_sources):
-                row = i // 2
-                col = i % 2
-                lbl = tk.Label(self.live_frame, text=f"{src}: --", font=("Consolas", 10), width=18, anchor="w")
-                lbl.grid(row=row, column=col, padx=4, pady=2)
-                self.live_labels[src] = lbl
+            self._set_active_sources(self._compute_active_sources())
             self.status.set(f"Calibration disimpan ({len(self.active_sources)} source)")
             self._render()
         else:
@@ -315,19 +368,12 @@ class PeakViewApp:
         # Reshape peak store (preserves recent/peak buffers across renames).
         self.store.reconfigure_sources(new_list, rename_map)
 
-        # Rebuild live UI — same pattern as recalibrate.
-        self._set_active_sources([s for s in new_list if s in new_regions])
-        self.live = {src: None for src in self.active_sources}
-        self.timeline.set_sources(self.active_sources)
-        for widget in self.live_frame.winfo_children():
-            widget.destroy()
-        self.live_labels = {}
-        for i, src in enumerate(self.active_sources):
-            row = i // 2
-            col = i % 2
-            lbl = tk.Label(self.live_frame, text=f"{src}: --", font=("Consolas", 10), width=18, anchor="w")
-            lbl.grid(row=row, column=col, padx=4, pady=2)
-            self.live_labels[src] = lbl
+        # TikTok links/monitors follow renames; removed sources stop monitoring.
+        self.tiktok.reconfigure(new_list, rename_map)
+        self._set_active_sources(self._compute_active_sources())
+        if self.tiktok_dialog is not None and self.tiktok_dialog.winfo_exists():
+            self.tiktok_dialog.destroy()  # its rows are keyed by the old source names
+            self.tiktok_dialog = None
 
         # Debug window holds stale source list — easiest to drop it.
         if self.debug_window is not None:
@@ -338,7 +384,7 @@ class PeakViewApp:
             self.debug_window = None
 
         self._render()
-        uncalibrated = [s for s in new_list if s not in new_regions]
+        uncalibrated = [s for s in new_list if s not in new_regions and s not in self.active_sources]
         if uncalibrated:
             self.status.set(f"Sources updated — calibrate: {', '.join(uncalibrated)}")
         else:
@@ -458,11 +504,13 @@ class PeakViewApp:
         self._stop.set()
         try:
             self.web.stop()
+            self.tiktok.stop_all()
         finally:
             self.root.destroy()
 
 
 def main():
+    enable_dpi_awareness()  # must precede the first Tk window
     regions = load_calibration()
     if regions is None:
         print("Calibration belum ada. Menjalankan kalibrasi...")

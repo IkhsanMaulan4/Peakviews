@@ -5,3 +5,4 @@ numpy>=1.26
 pyinstaller>=6.0
 openpyxl>=3.1
 segno>=1.6
+TikTokLive==7.0.1

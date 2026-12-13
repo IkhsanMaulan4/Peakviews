@@ -24,8 +24,8 @@ ERROR_AFTER = 15.0   # seconds without a valid read -> red
 HISTORY_MAX = 4000   # in-memory points for the live chart (~5.5h at LOG_INTERVAL)
 
 FLAG_OK = "ok"
-FLAG_HELD = "held"   # raw read rejected, last accepted value reused
-FLAG_GAP = "gap"     # no accepted value exists yet
+FLAG_HELD = "held"   # raw read missing or rejected, last accepted value reused
+FLAG_GAP = "gap"     # no value: none accepted yet, or no valid read for WARN_AFTER seconds
 
 STATUS_OK = "ok"
 STATUS_WARN = "warn"
@@ -47,8 +47,9 @@ class SeriesCleaner:
 
     def push(self, value):
         """Returns (accepted_value_or_None, flag)."""
-        if value is not None and value > 0:
-            self._buffer.append(value)
+        if value is None or value <= 0:
+            return self._held()  # nothing new was seen: do not re-judge the buffer or advance a pending jump
+        self._buffer.append(value)
         if len(self._buffer) < BUFFER_SIZE:
             return self._held()
 
@@ -127,16 +128,26 @@ class TimelineTracker:
                 value = raw.get(src)
                 if value is not None and value > 0:
                     self._last_ok[src] = mono
-                readings[src] = self._cleaners[src].push(value)
+                reading = self._cleaners[src].push(value)
+                readings[src] = (None, FLAG_GAP) if self._is_stale(src, mono) else reading
             if mono - self._last_write >= LOG_INTERVAL:
                 self._last_write = mono
                 self._record_history(segment, readings)
                 self._write_row(segment, readings)
 
     def latest(self) -> dict:
-        """{source: cleaned viewer count or None} - anti-spike filtered, not raw OCR."""
+        """{source: cleaned viewer count or None} - anti-spike filtered, not raw OCR.
+
+        None also once a source has had no valid read for WARN_AFTER seconds, so a
+        number is never presented as current after its source stopped being read.
+        """
         with self._lock:
-            return {src: self._cleaners[src].last for src in self._sources}
+            now = time.monotonic()
+            return {src: None if self._is_stale(src, now) else self._cleaners[src].last
+                    for src in self._sources}
+
+    def _is_stale(self, src, now) -> bool:
+        return self._status_at(self._last_ok.get(src), now) != STATUS_OK
 
     def statuses(self) -> dict:
         with self._lock:

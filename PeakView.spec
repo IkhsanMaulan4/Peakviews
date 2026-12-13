@@ -19,15 +19,25 @@ _rapidocr_datas, _rapidocr_binaries, _rapidocr_hidden = collect_all("rapidocr_on
 # openpyxl + et_xmlfile dipakai oleh report.py; sebagian sub-module di-import
 # secara lazy sehingga scanner pyinstaller bisa melewatkannya.
 _openpyxl_hidden = collect_submodules("openpyxl") + ["et_xmlfile"]
+# TikTok LIVE (tiktok_live.py imports TikTokLive lazily, inside the monitor
+# thread) - collect the library and its generated protobuf / sign-API packages
+# explicitly so the scanner cannot miss them.
+_tiktok_datas, _tiktok_binaries, _tiktok_hidden = [], [], []
+for _pkg in ("TikTokLive", "TikTokLiveProto", "EulerApiSdk", "betterproto2", "websockets_proxy"):
+    _d, _b, _h = collect_all(_pkg)
+    _tiktok_datas += _d
+    _tiktok_binaries += _b
+    _tiktok_hidden += _h
 
 block_cipher = None
 
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=_rapidocr_binaries,
-    datas=[*_rapidocr_datas, ('web', 'web')],  # local web UI (html/js/css + Chart.js)
-    hiddenimports=['PIL._tkinter_finder', 'PIL.ImageTk', 'segno', *_rapidocr_hidden, *_openpyxl_hidden],
+    binaries=[*_rapidocr_binaries, *_tiktok_binaries],
+    datas=[*_rapidocr_datas, *_tiktok_datas, ('web', 'web')],  # local web UI (html/js/css + Chart.js)
+    hiddenimports=['PIL._tkinter_finder', 'PIL.ImageTk', 'segno', *_rapidocr_hidden, *_openpyxl_hidden,
+                   *_tiktok_hidden],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
