@@ -2,7 +2,32 @@
 
 Workflow: [.github/workflows/ci.yml](../.github/workflows/ci.yml). It runs on pull requests, on pushes to `main`, and by hand (`workflow_dispatch`, available once the file is on the default branch).
 
-**Hosted status: NOT TESTED.** It has never run on GitHub. On 2026-12-12 each `run` step passed on a development machine (Anaconda-based Python, Windows PowerShell 5.1 instead of `pwsh`), and lint, lost tests, skips, a regression and a broken build each turned the job red. Setting up Python, installing dependencies on a clean machine and the artifact upload were not exercised.
+**Hosted status: VERIFIED** on 2026-12-13. All four jobs passed on their first attempt in both runs:
+
+| Run | Event | Commit |
+|---|---|---|
+| [49096915844](https://github.com/IkhsanMaulan4/Peakviews/actions/runs/49096915844) | pull request 1 | `a9c9f21` |
+| [49099266060](https://github.com/IkhsanMaulan4/Peakviews/actions/runs/49099266060) | push of the merge commit to `main` | `b805de0` |
+
+Read from the public API: run, job and step results, no annotations, and that both test-report artifacts exist (their contents need a login). A passing count step means at least 396 offline and 7 GUI tests ran with no failure or skip, and a passing bundle step means every required entry was present. The exact figures, read by the owner in the job logs of the first run: 396 and 7 passed, 0 skipped, 21/21 entries.
+
+The red paths have only been exercised locally (2026-12-12): lint, lost tests, skips, a regression and a broken build each turned the job red.
+
+## Development machine and hosted runner
+
+| | Development machine | Runner (`windows-2025`) |
+|---|---|---|
+| Windows | 11 desktop | Server 2025, image `windows-2025-vs2026` |
+| Python | 3.13.5, Anaconda, in a venv | 3.13.5 from `actions/setup-python`, no venv |
+| Packages | long-lived venv | fresh install from `constraints.txt` in each job |
+| Shell | PowerShell 5.1 | `pwsh` 7 |
+| Display | one 1920x1080 monitor at 125% | not measured. The window test sets its own Tk scaling |
+| Offline selection, 396 tests | 42 s (2026-12-14) | step: 22 to 23 s |
+| GUI selection, 7 tests | 11 s (2026-12-14) | step: 9 s |
+| PyInstaller build | 99 s (2026-12-12) | step: 40 to 49 s |
+| Whole job | not comparable | 67 to 153 s, of which Python setup is 38 to 51 s |
+
+A green build on the runner shows the bundle can be produced without Anaconda. It does not show that the executable starts.
 
 ## Checks
 
@@ -10,8 +35,8 @@ Workflow: [.github/workflows/ci.yml](../.github/workflows/ci.yml). It runs on pu
 |---|---|---|
 | `Lint (ruff)` | `ruff check` (blocking rules). Advisory rules are printed and never fail. | **Required** |
 | `Tests (offline)` | every test without a `gui` or `live_tiktok` mark, at least 396 | **Required** |
-| `Tests (GUI)` | the `gui` tests, at least 7 | Informational until it has passed reliably on hosted runners, then required |
-| `Build (PyInstaller)` | builds on a clean runner and checks the bundle contents | Informational until it has passed on a hosted runner, then required |
+| `Tests (GUI)` | the `gui` tests, at least 7 | Informational for now. Passed 2 of 2 hosted runs; make it required once it has stayed green over more changes |
+| `Build (PyInstaller)` | builds on a clean runner and checks the bundle contents | Informational for now. Passed 2 of 2 hosted runs; same condition |
 
 No job uses `continue-on-error` or retries. An informational check that fails still shows red: read it.
 
@@ -58,28 +83,23 @@ Release prerequisites: all four checks green, every affected [Feature Map](FEATU
 
 CI publishes no executable and makes no release.
 
-## Proposed branch protection (not applied)
+## Branch protection
 
-Nothing enforces these checks today. In the repository settings, add a ruleset or branch protection rule for `main`:
+The ruleset `Main Quality Gates` (ID 29440728) is active on the default branch since 2026-12-14. It:
 
-- require a pull request before merging;
-- require the status checks `Lint (ruff)` and `Tests (offline)`, and require the branch to be up to date;
-- block force pushes and branch deletion;
-- do not allow bypass.
+- requires a pull request, with 0 approvals;
+- requires the status checks `Lint (ruff)` and `Tests (offline)`, on a branch that is up to date with `main`;
+- blocks force pushes and branch deletion.
 
-GitHub offers the check names for selection only after the workflow has run once. On a private repository owned by a free personal account, protected branches are not available. Until the rule exists and is enforced, a red check does not stop a merge.
+Read from the public API on 2026-12-14. The bypass list is not public; the owner reports no bypass actors. Classic branch protection is not used, so the branch API shows `protected: true` with its own `protection.enabled: false`.
+
+`Tests (GUI)` and `Build (PyInstaller)` are not required: a red result there does not block a merge. Merge commit, squash and rebase are all allowed; use a merge commit to keep atomic commits.
 
 ## Needs the owner's approval
 
 Commit, push, opening or merging a pull request, changing repository settings, `gui_check.py`, `exe_check.py`, `export_check.py --excel`, a live TikTok connection, and installing tools or Python.
 
-First hosted run, in order:
-
-1. Commit the CI and test changes. Leave out `AGENTS.md` and `.agents/`.
-2. Push the feature branch. A push alone starts nothing, because the workflow only runs on pushes to `main`. Pushing publishes every commit the remote does not have yet.
-3. Open a pull request to `main`. This starts all four checks.
-4. Read all four job logs, including the informational ones.
-5. Apply the branch protection below once the check names exist.
+The repository is public: a push publishes every commit the remote does not have yet, so review them first. A push to a feature branch starts no run; opening a pull request to `main` does.
 
 ## Run the same checks locally
 
