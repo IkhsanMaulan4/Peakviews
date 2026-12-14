@@ -83,16 +83,17 @@ Release prerequisites: all four checks green, every affected [Feature Map](FEATU
 
 CI publishes no executable and makes no release.
 
-## Proposed branch protection (not applied)
+## Branch protection
 
-Nothing enforces these checks today: on 2026-12-14 `main` was unprotected, with no ruleset. In the repository settings, add a ruleset or branch protection rule for `main`:
+The ruleset `Main Quality Gates` (ID 29440728) is active on the default branch since 2026-12-14. It:
 
-- require a pull request before merging;
-- require the status checks `Lint (ruff)` and `Tests (offline)`, and require the branch to be up to date;
-- block force pushes and branch deletion;
-- do not allow bypass.
+- requires a pull request, with 0 approvals;
+- requires the status checks `Lint (ruff)` and `Tests (offline)`, on a branch that is up to date with `main`;
+- blocks force pushes and branch deletion.
 
-The workflow has run, so the check names can be selected. The repository is public, so this works on a free personal account. Until the rule exists and is enforced, a red check does not stop a merge.
+Read from the public API on 2026-12-14. The bypass list is not public; the owner reports no bypass actors. Classic branch protection is not used, so the branch API shows `protected: true` with its own `protection.enabled: false`.
+
+`Tests (GUI)` and `Build (PyInstaller)` are not required: a red result there does not block a merge. Merge commit, squash and rebase are all allowed; use a merge commit to keep atomic commits.
 
 ## Needs the owner's approval
 
